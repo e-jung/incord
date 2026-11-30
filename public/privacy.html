@@ -226,7 +226,9 @@
         Incord keeps daily totals, such as how many people practiced today or how many steps were
         passed, so the app can be improved. These totals contain no account identity, passage
         references or text. You can turn them off in Settings → Privacy. They are off automatically
-        if your browser sends Global Privacy Control or Do Not Track.
+        if your browser sends Global Privacy Control or Do Not Track. To prevent abuse, a separate
+        ten-minute rate limiter uses a daily, secret-keyed hash of your IP address (IPv6 addresses
+        share a network bucket), never the raw address; this is not included in usage reports.
       </p>
 
       <p>

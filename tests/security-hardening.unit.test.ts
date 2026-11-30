@@ -40,6 +40,7 @@ it('limits rotating stats tokens by hashed IP, isolates clients, and expires the
       f.registry.fetch(new Request(url, init)),
     );
   const env = {
+    SESSION_SECRET: 'security-test-session-secret-over-32-characters',
     STATS: { idFromName: () => 'stats', get: () => ({ fetch: record }) },
     REGISTRY: { idFromName: () => 'registry', get: () => ({ fetch: limit }) },
   } as unknown as StatsEnv;
@@ -67,6 +68,40 @@ it('limits rotating stats tokens by hashed IP, isolates clients, and expires the
   expect(bodies[31].key).not.toBe(bodies[0].key);
   expect(JSON.stringify(bodies)).not.toContain('192.0.2.');
   expect(JSON.stringify(record.mock.calls)).not.toContain('192.0.2.');
+  // IPv6 privacy addresses must not multiply a single network's allowance.
+  for (let n = 40; n < 70; n++)
+    expect((await post(n, `2001:db8:abcd:1234::${n.toString(16)}`))?.status).toBe(200);
+  expect((await post(70, '2001:db8:abcd:1234::ffff'))?.status).toBe(429);
+  expect((await post(71, '2001:db8:abcd:5678::1'))?.status).toBe(200);
+  // A public dictionary must not reproduce the stored identity.
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(env.SESSION_SECRET!),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signed = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode('stats:2026-11-30:192.0.2.1'),
+  );
+  expect(bodies[0].key).toBe(
+    'stats-ip:' +
+      Array.from(new Uint8Array(signed), (byte) => byte.toString(16).padStart(2, '0')).join(''),
+  );
+  expect(
+    (
+      await handleStatsRequest(
+        new Request('https://app.test/api/stats', {
+          method: 'POST',
+          headers: { Origin: 'https://app.test', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: 'a'.repeat(32), events: ['app_open'] }),
+        }),
+        { ...env, SESSION_SECRET: undefined },
+      )
+    )?.status,
+  ).toBe(503);
   vi.advanceTimersByTime(600_001);
   expect((await post(32))?.status).toBe(200);
 });
@@ -74,6 +109,7 @@ it('limits rotating stats tokens by hashed IP, isolates clients, and expires the
 it('fails closed without a limiter or when its storage is unavailable', async () => {
   const record = vi.fn().mockImplementation(() => Response.json({ ok: true }));
   const env = {
+    SESSION_SECRET: 'security-test-session-secret-over-32-characters',
     STATS: { idFromName: () => 'stats', get: () => ({ fetch: record }) },
   } as unknown as StatsEnv;
   const post = () =>

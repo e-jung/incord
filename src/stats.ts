@@ -132,7 +132,7 @@ export function trackStats(event: string) {
     timer = setTimeout(() => {
       timer = undefined;
       void flushStats();
-    }, 5000);
+    }, STATS_INGEST_POLICY.flushDelayMs);
 }
 export async function flushStats() {
   if (timer !== undefined) clearTimeout(timer);

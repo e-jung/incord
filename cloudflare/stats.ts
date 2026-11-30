@@ -1,4 +1,5 @@
 import { STATS_INGEST_POLICY } from '../shared/stats-policy';
+import { authIpBucket } from './runtime/auth';
 import type { FeedbackRow } from './feedback';
 /** First-party aggregate counts only. Never pass account, request, text or exception data here. */
 export const STATS_EVENTS = [
@@ -178,6 +179,7 @@ export interface StatsEnv {
   STATS_TOKEN?: string;
   APP_ORIGIN?: string;
   REGISTRY?: DurableObjectNamespace;
+  SESSION_SECRET?: string;
 }
 const stub = (env: StatsEnv) => env.STATS.get(env.STATS.idFromName('stats'));
 const encoder = new TextEncoder();
@@ -401,17 +403,12 @@ export async function handleStatsRequest(
       return reply({ error: 'Invalid batch' }, 400);
     }
     if (!batch) return reply({ error: 'Invalid batch' }, 400);
-    if (!env.REGISTRY) return reply({ error: 'Stats unavailable' }, 503);
+    if (!env.REGISTRY || !env.SESSION_SECRET || env.SESSION_SECRET.length < 32)
+      return reply({ error: 'Stats unavailable' }, 503);
     // Only the expiring limiter sees this daily hash, never StatsDO or its reports.
-    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const ip = authIpBucket(request.headers.get('CF-Connecting-IP'));
     const key =
-      'stats-ip:' +
-      hex(
-        await crypto.subtle.digest(
-          'SHA-256',
-          encoder.encode('stats:' + dayOf(Date.now()) + ':' + ip),
-        ),
-      );
+      'stats-ip:' + (await signature(env.SESSION_SECRET, 'stats:' + dayOf(Date.now()) + ':' + ip));
     const limit = await env.REGISTRY.get(env.REGISTRY.idFromName('registry')).fetch(
       'https://internal/limit',
       {

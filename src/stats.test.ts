@@ -68,6 +68,8 @@ describe('Anonymous counter client', () => {
     expect(JSON.parse(fetcher.mock.calls[0][1].body).events).toHaveLength(50);
     trackStats('learned');
     await vi.advanceTimersByTimeAsync(5000);
+    expect(fetcher).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(25000);
     expect(fetcher).toHaveBeenCalledTimes(2);
     fetcher.mockRejectedValueOnce(Error('offline'));
     trackStats('practice_start');
