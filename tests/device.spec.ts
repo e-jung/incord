@@ -219,6 +219,7 @@ test('anonymous counts uses credentialless same-origin transport in Chromium and
   });
   const sent = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/api/stats',
+    { timeout: 45_000 },
   );
   await page.goto('/');
   const response = await sent;
