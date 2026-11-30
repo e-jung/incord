@@ -1,3 +1,4 @@
+import { STATS_INGEST_POLICY } from '../shared/stats-policy';
 /** Anonymous first-party counters. Only fixed categorical names enter this queue. */
 export const STATS_EVENTS = [
   'app_open',
@@ -73,11 +74,13 @@ export function statsEnabled() {
 let queue: string[] = [],
   tokenDay = '',
   token = '',
+  pausedUntil = 0,
   timer: ReturnType<typeof setTimeout> | undefined;
 function clear() {
   queue = [];
   tokenDay = '';
   token = '';
+  pausedUntil = 0;
   write(STATS_TOKEN_KEY);
   if (timer !== undefined) clearTimeout(timer);
   timer = undefined;
@@ -118,6 +121,7 @@ export function trackStats(event: string) {
     clear();
     return;
   }
+  if (Date.now() < pausedUntil) return;
   dailyStatsToken();
   if (queue.length < 50) queue.push(event);
   if (queue.length === 50) {
@@ -137,13 +141,14 @@ export async function flushStats() {
     clear();
     return;
   }
+  if (Date.now() < pausedUntil) return;
   const current = dailyStatsToken();
   if (!current || !queue.length) return;
   const events = queue.splice(0, 50);
   // Credentials are explicitly omitted: even the account cookie is unnecessary.
   // Failed sends are dropped; no disk queue or retry can link days or inflate counts.
   try {
-    await fetch('/api/stats', {
+    const response = await fetch('/api/stats', {
       method: 'POST',
       credentials: 'omit',
       mode: 'same-origin',
@@ -152,6 +157,10 @@ export async function flushStats() {
       body: JSON.stringify({ token: current, events }),
       keepalive: true,
     });
+    if (response.status === 429) {
+      queue = [];
+      pausedUntil = Date.now() + STATS_INGEST_POLICY.windowMs;
+    }
   } catch {
     /* Best-effort totals, never block offline practice. */
   }

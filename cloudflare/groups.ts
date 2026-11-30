@@ -649,6 +649,23 @@ export function projectGroupsAttention(groups: any[], prayersToday: number): Gro
 export async function cleanupGroups(env: Env, uid: string) {
   if (env.GROUPS) await registry(env, '/groups/cleanup', { uid });
 }
+// Public per-group operations only; registry-wide jobs are never HTTP actions.
+const GROUP_ACTIONS = new Set([
+  'get',
+  'update',
+  'invite',
+  'invite/revoke',
+  'approve',
+  'remove',
+  'role',
+  'transfer',
+  'leave',
+  'delete',
+  'goal',
+  'weekly',
+  'goal/add',
+  'pray',
+]);
 export async function handleGroups(request: Request, env: Env, uid: string, input: any = {}) {
   check(env.GROUPS, 'Groups unavailable', 503);
   const path = new URL(request.url).pathname;
@@ -668,6 +685,7 @@ export async function handleGroups(request: Request, env: Env, uid: string, inpu
     action =
       parts.join('/') ||
       (request.method === 'GET' ? 'get' : request.method === 'DELETE' ? 'delete' : '');
+    check(GROUP_ACTIONS.has(action), 'Group not found', 404);
     check(
       (action === 'get' && request.method === 'GET') ||
         (action === 'delete' && request.method === 'DELETE') ||

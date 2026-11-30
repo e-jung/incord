@@ -35,6 +35,10 @@ function fixture() {
   const object = new StatsDO({ storage } as unknown as DurableObjectState);
   const env = {
     STATS_TOKEN: 'unit-test-stats-secret-more-than-32-chars',
+    REGISTRY: {
+      idFromName: () => '',
+      get: () => ({ fetch: async () => Response.json({ ok: true }) }),
+    },
     STATS: {
       idFromName: () => '',
       get: () => ({
