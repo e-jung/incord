@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { testIp } from './network';
 async function tab(page: Page, name: string) {
   await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
 }
@@ -210,8 +211,11 @@ test.describe('notification fixtures', () => {
 });
 
 test('anonymous counts uses credentialless same-origin transport in Chromium and WebKit', async ({
+  context,
   page,
 }) => {
+  // Own IP bucket: the per-IP stats limit (30 batches / 10 min) is shared by the whole suite otherwise.
+  await context.setExtraHTTPHeaders({ 'CF-Connecting-IP': testIp() });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'doNotTrack', { configurable: true, value: '0' });
     Object.defineProperty(navigator, 'globalPrivacyControl', { configurable: true, value: false });
